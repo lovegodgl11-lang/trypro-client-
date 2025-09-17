@@ -1,0 +1,534 @@
+<!DOCTYPE html>
+<html lang="en" class=""><head><script>window.livecodes = window.livecodes || {};</script><title>Untitled Project</title><meta name="title" content="Untitled Project"><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0"><link rel="stylesheet" href="./style.css"><script src="https://cdn.jsdelivr.net/npm/es-module-shims@1.10.0/dist/es-module-shims.js" async=""></script><script type="importmap">{
+  "imports": {}
+}</script></head><body>
+
+
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Client Portal - Navrose Stitching Point</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Firebase SDKs -->
+    <script src="https://www.gstatic.com/firebasejs/9.15.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.15.0/firebase-database-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.15.0/firebase-storage-compat.js"></script>
+    <!-- PDF Generation Libraries -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf-autotable.umd.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+        :root { --bg: #f3f4f6; --text: #1f2937; --primary: #4f46e5; }
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: var(--bg);
+            color: var(--text);
+            -webkit-font-smoothing: antialiased;
+            -moz-osx-font-smoothing: grayscale;
+            margin: 0;
+            padding: 2rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+        }
+        .container { max-width: 900px; width: 100%; }
+        .form-input {
+            width: 100%; padding: 0.75rem; border: 1px solid #d1d5db; border-radius: 0.5rem;
+            font-size: 1rem; line-height: 1.5rem; transition: all 0.2s;
+        }
+        .form-input:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.15); }
+        .btn { padding: 0.75rem 1.5rem; border-radius: 0.5rem; font-weight: 600; cursor: pointer; transition: all 0.2s; border: none; }
+        .btn-primary { background-color: var(--primary); color: white; }
+        .btn-primary:hover { background-color: #4338ca; }
+        .hidden { display: none !important; }
+
+        /* Chat styles */
+        .chat-container { display: flex; flex-direction: column; height: 60vh; border: 1px solid #e5e7eb; border-radius: 0.75rem; overflow: hidden; }
+        .chat-messages { flex-grow: 1; overflow-y: auto; padding: 1rem; background: #f9fafb; }
+        .chat-message { max-width: 80%; padding: 0.5rem 1rem; border-radius: 1rem; margin-bottom: 0.5rem; word-wrap: break-word; }
+        .chat-message.user { background: var(--primary); color: white; margin-left: auto; border-bottom-right-radius: 0.25rem; }
+        .chat-message.bot { background: #e5e7eb; color: #374151; margin-right: auto; border-bottom-left-radius: 0.25rem; }
+        .chat-input-area { display: flex; padding: 1rem; border-top: 1px solid #e5e7eb; background: white; }
+        .typing-indicator { font-style: italic; color: #6b7280; }
+        .tab-button { padding: 0.5rem 1rem; border-radius: 0.5rem; cursor: pointer; }
+        .tab-button.active { background-color: #e0e7ff; color: var(--primary); font-weight: 600; }
+        .modal { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background-color: rgba(0,0,0,0.6); display: flex; justify-content: center; align-items: center; z-index: 1000; }
+        .modal-content { background-color: white; padding: 2rem; border-radius: 1rem; box-shadow: 0 10px 25px rgba(0,0,0,0.2); width: 90%; max-width: 500px; max-height: 90vh; overflow-y: auto; }
+    </style>
+
+
+    <div id="client-app" class="container">
+        <!-- Login View -->
+        <div id="login-view" class="bg-white p-8 rounded-2xl shadow-lg text-center">
+            <h1 class="text-3xl font-bold mb-2">Navrose Stitching Point</h1>
+            <p class="text-gray-600 mb-6">Welcome to your Client Portal</p>
+            <form id="login-form">
+                <label for="mobile-login" class="block text-left font-medium mb-1">Enter your Mobile Number to login</label>
+                <input type="tel" id="mobile-login" class="form-input text-lg" placeholder="e.g., 9876543210" required="">
+                <button type="submit" class="btn btn-primary w-full mt-4">Login / Sign Up</button>
+            </form>
+             <p id="firebase-error" class="text-red-500 text-sm mt-4 hidden">Could not connect to the database. Please try again later.</p>
+        </div>
+
+        <!-- Appointment View -->
+        <div id="appointment-view" class="hidden bg-white p-8 rounded-2xl shadow-lg">
+            <h2 class="text-2xl font-bold mb-2">Book an Appointment</h2>
+            <p class="text-gray-600 mb-6">We couldn't find your number. Please provide your details to book an appointment.</p>
+            <form id="appointment-form" class="space-y-4">
+                <div><label class="font-medium">Name</label><input type="text" id="appt-name" class="form-input" required=""></div>
+                <div><label class="font-medium">Mobile</label><input type="tel" id="appt-mobile" class="form-input" required="" readonly=""></div>
+                <div><label class="font-medium">Address (Optional)</label><input type="text" id="appt-address" class="form-input"></div>
+                <div><label class="font-medium">Message</label><textarea id="appt-message" class="form-input" rows="3" required="" placeholder="What would you like to get stitched or altered?"></textarea></div>
+                <div class="flex gap-4">
+                  <button type="submit" class="btn btn-primary flex-grow">Submit Request</button>
+                  <button type="button" id="back-to-login" class="btn bg-gray-200">Back</button>
+                </div>
+            </form>
+        </div>
+
+        <!-- Dashboard View -->
+        <div id="dashboard-view" class="hidden bg-white p-8 rounded-2xl shadow-lg">
+            <div class="flex justify-between items-center mb-6">
+                <div>
+                    <h2 class="text-2xl font-bold">Welcome, <span id="customer-name-display"></span>!</h2>
+                    <p class="text-gray-500">Here's your personal dashboard.</p>
+                </div>
+                <button id="logout-btn" class="btn bg-red-500 text-white hover:bg-red-600">Logout</button>
+            </div>
+            
+            <div class="border-b border-gray-200 mb-4">
+                <nav class="flex space-x-4" aria-label="Tabs">
+                    <button id="tab-orders" class="tab-button active">My Orders</button>
+                    <button id="tab-chat" class="tab-button">Contact Us</button>
+                </nav>
+            </div>
+
+            <div id="orders-content"></div>
+            <div id="chat-content" class="hidden">
+              <div class="chat-container">
+                  <div id="chat-messages" class="chat-messages">
+                      <div class="chat-message bot">Hello! If you have any questions about your orders, please send us a message.</div>
+                  </div>
+                  <div class="chat-input-area">
+                      <input type="text" id="chat-input" class="form-input flex-grow" placeholder="Type your message here...">
+                      <button id="send-chat-btn" class="btn btn-primary ml-2">Send</button>
+                  </div>
+              </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Payment Modal -->
+    <div id="payment-modal" class="modal hidden">
+        <div class="modal-content">
+            <h3 class="text-xl font-bold mb-4">Make a Payment</h3>
+            <form id="payment-form" class="space-y-4">
+                <input type="hidden" id="payment-order-id">
+                <div class="text-center">
+                    <p class="text-gray-600">Amount Due:</p>
+                    <p class="text-3xl font-bold mb-4" id="payment-amount-due"></p>
+                </div>
+                <div id="payment-details" class="text-center bg-gray-50 p-4 rounded-lg">
+                    <p class="font-semibold">Pay to UPI:</p>
+                    <p id="payment-upi-id" class="text-lg text-indigo-600 mb-2"></p>
+                    <img id="payment-qr-code" src="" alt="UPI QR Code" class="mx-auto h-40 w-40 object-contain">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700">Upload Payment Screenshot</label>
+                    <input type="file" id="payment-screenshot" accept="image/*" class="form-input mt-1" required="">
+                </div>
+                <div class="flex justify-end gap-3 mt-4">
+                    <button type="submit" class="btn btn-primary">Confirm &amp; Upload</button>
+                    <button type="button" id="payment-cancel-btn" class="btn bg-gray-200">Cancel</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        // 1. PASTE YOUR FIREBASE CONFIG OBJECT HERE
+        // const firebaseConfig = { ... };
+const firebaseConfig = {
+  apiKey: "AIzaSyC0_DQIiyaVQllFH4pxH1Dm3r2kFXXoOgc",
+  authDomain: "navrosetailorapp.firebaseapp.com",
+  databaseURL: "https://navrosetailorapp-default-rtdb.asia-southeast1.firebasedatabase.app",
+  projectId: "navrosetailorapp",
+  storageBucket: "navrosetailorapp.firebasestorage.app",
+  messagingSenderId: "574369461681",
+  appId: "1:574369461681:web:dbe9d417706ab0b5643990"
+};
+        // --- IMPORTANT FIREBASE SETUP ---
+        // { "rules": { ".read": true, ".write": true, "customers": { ".indexOn": "mobile" }, "orders": { ".indexOn": "customerMobile" } } }
+
+        const loginView = document.getElementById('login-view');
+        const appointmentView = document.getElementById('appointment-view');
+        const dashboardView = document.getElementById('dashboard-view');
+
+        let currentCustomer = null;
+        let customerOrders = [];
+        let settings = {};
+        let db = null;
+        let storage = null;
+
+        function initializeFirebase() {
+          try {
+            if (typeof firebaseConfig !== 'undefined' && firebaseConfig.apiKey) {
+              firebase.initializeApp(firebaseConfig);
+              db = firebase.database();
+              storage = firebase.storage();
+              console.log("Firebase initialized for client portal.");
+            } else {
+              console.warn("Firebase config not found. Client portal will not work.");
+              document.getElementById('firebase-error').classList.remove('hidden');
+              document.querySelector('#login-form button').disabled = true;
+            }
+          } catch (e) {
+            console.error("Firebase initialization failed:", e);
+            document.getElementById('firebase-error').classList.remove('hidden');
+          }
+        }
+
+        function showView(view) {
+            loginView.classList.add('hidden');
+            appointmentView.classList.add('hidden');
+            dashboardView.classList.add('hidden');
+            view.classList.remove('hidden');
+        }
+
+        function escapeHtml(str) {
+            if (!str) return '';
+            return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#039;');
+        }
+
+        async function handleLogin(e) {
+            e.preventDefault();
+            const mobile = document.getElementById('mobile-login').value.trim();
+            if (!mobile || !db) return;
+            
+            const loginButton = e.target.querySelector('button');
+            loginButton.disabled = true;
+            loginButton.textContent = 'Logging in...';
+
+            try {
+                const customersSnapshot = await db.ref('customers').orderByChild('mobile').equalTo(mobile).once('value');
+                const customersData = customersSnapshot.val();
+
+                if (customersData) {
+                    const customerKey = Object.keys(customersData)[0];
+                    currentCustomer = { ...customersData[customerKey], id: customerKey };
+                    
+                    const ordersSnapshot = await db.ref('orders').orderByChild('customerMobile').equalTo(mobile).once('value');
+                    const ordersData = ordersSnapshot.val() || {};
+                    customerOrders = Object.values(ordersData);
+
+                    const settingsSnapshot = await db.ref('settings').once('value');
+                    settings = settingsSnapshot.val() || {};
+
+                    sessionStorage.setItem('loggedInCustomer', JSON.stringify(currentCustomer));
+                    renderDashboard();
+                    showView(dashboardView);
+                } else {
+                    renderAppointmentForm(mobile);
+                    showView(appointmentView);
+                }
+            } catch (err) {
+                console.error("Login error:", err);
+                alert("An error occurred during login. Please check your connection and try again.");
+            } finally {
+                loginButton.disabled = false;
+                loginButton.textContent = 'Login / Sign Up';
+            }
+        }
+
+        function handleLogout() {
+            sessionStorage.removeItem('loggedInCustomer');
+            currentCustomer = null;
+            customerOrders = [];
+            showView(loginView);
+        }
+
+        function renderAppointmentForm(mobile) {
+            document.getElementById('appt-mobile').value = mobile;
+        }
+
+        async function handleAppointmentSubmit(e) {
+            e.preventDefault();
+            if (!db) return;
+
+            const newReminder = {
+                id: Date.now(),
+                text: `New appointment: ${document.getElementById('appt-name').value} (${document.getElementById('appt-mobile').value}). Msg: ${document.getElementById('appt-message').value}`,
+                date: new Date().toISOString(),
+                completed: false,
+                lastUpdated: new Date().toISOString()
+            };
+
+            try {
+              const remindersRef = db.ref('reminders');
+              const newReminderRef = remindersRef.push();
+              await newReminderRef.set(newReminder);
+              appointmentView.innerHTML = `<div class="text-center">
+                  <h2 class="text-2xl font-bold text-green-600 mb-2">Request Submitted!</h2>
+                  <p>Thank you! We have received your request and will contact you shortly.</p>
+                  <button onclick="window.location.reload()" class="btn btn-primary mt-4">OK</button>
+              </div>`;
+            } catch (err) {
+              console.error("Appointment submission error:", err);
+              alert("Could not submit your request. Please try again.");
+            }
+        }
+        
+        function formatDateLocal(isoDate) {
+            if(!isoDate) return 'N/A';
+            const d = new Date(isoDate);
+            return isNaN(d) ? isoDate : d.toLocaleDateString();
+        }
+
+        function renderDashboard() {
+            document.getElementById('customer-name-display').textContent = escapeHtml(currentCustomer.name);
+            const sortedOrders = customerOrders.sort((a,b)=> b.id - a.id);
+            
+            let ordersHtml = `<h3 class="text-xl font-semibold mb-4">Your Orders</h3>`;
+            if (sortedOrders.length === 0) {
+                ordersHtml += `<p class="text-gray-500">You have no orders yet.</p>`;
+            } else {
+                ordersHtml += `
+                <div class="overflow-x-auto">
+                    <table class="min-w-full divide-y divide-gray-200">
+                        <thead class="bg-gray-50">
+                            <tr>
+                                <th class="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Order ID</th>
+                                <th class="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Details</th>
+                                <th class="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Total</th>
+                                <th class="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Paid</th>
+                                <th class="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Balance</th>
+                                <th class="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Status</th>
+                                <th class="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody class="bg-white divide-y divide-gray-200">
+                `;
+                sortedOrders.forEach(order => {
+                    const totalCharges = order.type === 'stitching' ? (order.items || []).reduce((s,i)=>s+(parseFloat(i.charges)||0),0) : (parseFloat(order.charges)||0);
+                    const received = (order.payments || []).reduce((s,p)=> s + (parseFloat(p.amount) || 0), 0);
+                    const balance = Math.max(0, totalCharges - received);
+                    const items = order.type === 'stitching' ? (order.items || []).map(i => i.item).join(', ') : order.description;
+                    const payButton = balance > 0.01 ? `<button onclick="openPaymentModal('${order.id}', ${balance})" class="btn-primary text-xs py-1 px-2">Pay Now</button>` : `<button onclick="downloadClientBill(${order.id})" class="text-indigo-600 hover:underline text-sm">View Bill</button>`;
+
+                    ordersHtml += `
+                        <tr>
+                            <td class="px-4 py-3">${order.orderNumber}</td>
+                            <td class="px-4 py-3">${escapeHtml(items)}</td>
+                            <td class="px-4 py-3">₹${totalCharges.toFixed(2)}</td>
+                            <td class="px-4 py-3">₹${received.toFixed(2)}</td>
+                            <td class="px-4 py-3 font-semibold text-red-600">₹${balance.toFixed(2)}</td>
+                            <td class="px-4 py-3"><span class="px-2 py-1 text-xs font-medium rounded-full ${order.status === 'Completed' ? 'bg-green-100 text-green-800' : 'bg-yellow-100 text-yellow-800'}">${order.status}</span></td>
+                            <td class="px-4 py-3">${payButton}</td>
+                        </tr>
+                    `;
+                });
+                ordersHtml += `</tbody></table></div>`;
+            }
+            document.getElementById('orders-content').innerHTML = ordersHtml;
+        }
+
+        async function handleSendMessage() {
+            const chatInput = document.getElementById('chat-input');
+            const message = chatInput.value.trim();
+            if (!message || !db) return;
+            chatInput.value = '';
+
+            const messagePayload = {
+                customerId: currentCustomer.id,
+                customerName: currentCustomer.name,
+                text: message,
+                timestamp: firebase.database.ServerValue.TIMESTAMP,
+                isRead: false,
+                type: 'chat'
+            };
+
+            try {
+                const messagesRef = db.ref('messages');
+                await messagesRef.push(messagePayload);
+                addMessageToChat(message, 'user');
+                addMessageToChat('Your message has been sent. We will get back to you shortly.', 'bot');
+            } catch (error) {
+                console.error('Message sending error:', error);
+                addMessageToChat('Sorry, could not send your message. Please try again.', 'bot');
+            }
+        }
+        
+        function addMessageToChat(text, sender) {
+            const messagesContainer = document.getElementById('chat-messages');
+            const messageDiv = document.createElement('div');
+            messageDiv.className = `chat-message ${sender}`;
+            messageDiv.textContent = text;
+            messagesContainer.appendChild(messageDiv);
+            messagesContainer.scrollTop = messagesContainer.scrollHeight;
+        }
+        
+        // PAYMENT WORKFLOW
+        function openPaymentModal(orderId, balance) {
+            if (!settings.upiId || !settings.qrCodeUrl) {
+                alert("Payment details are not configured. Please contact the shop directly.");
+                return;
+            }
+            const modal = document.getElementById('payment-modal');
+            document.getElementById('payment-order-id').value = orderId;
+            document.getElementById('payment-amount-due').textContent = `₹${balance.toFixed(2)}`;
+            document.getElementById('payment-upi-id').textContent = settings.upiId;
+            document.getElementById('payment-qr-code').src = settings.qrCodeUrl;
+            modal.classList.remove('hidden');
+        }
+
+        async function handlePaymentSubmit(e) {
+            e.preventDefault();
+            const orderId = document.getElementById('payment-order-id').value;
+            const fileInput = document.getElementById('payment-screenshot');
+            const file = fileInput.files[0];
+
+            if (!file) {
+                alert('Please upload a screenshot of your payment confirmation.');
+                return;
+            }
+            if (!storage || !db) {
+                alert('Connection error. Cannot process payment now.');
+                return;
+            }
+
+            const submitButton = e.target.querySelector('button[type="submit"]');
+            submitButton.disabled = true;
+            submitButton.textContent = 'Uploading...';
+
+            try {
+                const filePath = `screenshots/${currentCustomer.id}/${Date.now()}-${file.name}`;
+                const fileRef = storage.ref(filePath);
+                const snapshot = await fileRef.put(file);
+                const screenshotUrl = await snapshot.ref.getDownloadURL();
+
+                const order = customerOrders.find(o => o.id == orderId);
+
+                const messagePayload = {
+                    customerId: currentCustomer.id,
+                    customerName: currentCustomer.name,
+                    text: `Payment proof uploaded for order ${order.orderNumber}`,
+                    timestamp: firebase.database.ServerValue.TIMESTAMP,
+                    isRead: false,
+                    type: 'payment',
+                    screenshotUrl: screenshotUrl,
+                    orderNumber: order.orderNumber,
+                };
+                await db.ref('messages').push(messagePayload);
+                
+                document.getElementById('payment-modal').classList.add('hidden');
+                alert('Thank you! Your payment proof has been submitted for verification.');
+                fileInput.value = '';
+            } catch (error) {
+                console.error("Payment submission error:", error);
+                alert("Failed to submit payment proof. Please try again.");
+            } finally {
+                submitButton.disabled = false;
+                submitButton.textContent = 'Confirm & Upload';
+            }
+        }
+
+        function downloadClientBill(orderId) {
+            const order = customerOrders.find(o => o.id == orderId);
+            if (!order) return;
+            
+            const { jsPDF } = window.jspdf;
+            const doc = new jsPDF();
+
+            let totalCharges = 0;
+            let tableBody = [];
+
+            if (order.type === 'stitching') {
+                totalCharges = (order.items || []).reduce((sum, item) => sum + (parseFloat(item.charges) || 0), 0);
+                tableBody = (order.items || []).map(item => [escapeHtml(item.item), '1', `Rs. ${(parseFloat(item.charges) || 0).toFixed(2)}`]);
+            } else {
+                totalCharges = parseFloat(order.charges) || 0;
+                tableBody = [[escapeHtml(order.description), '1', `Rs. ${totalCharges.toFixed(2)}`]];
+            }
+
+            const received = (order.payments || []).reduce((s, p) => s + (parseFloat(p.amount) || 0), 0);
+            const balance = Math.max(0, totalCharges - received);
+
+            doc.setFontSize(20);
+            doc.text("Navrose Stitching Point", 105, 20, { align: 'center' });
+            doc.setFontSize(12);
+            doc.text(`Order #: ${order.orderNumber}`, 14, 35);
+            doc.text(`Date: ${formatDateLocal(order.bookingDate)}`, 196, 35, { align: 'right' });
+            doc.text(`Customer: ${escapeHtml(order.customerName)}`, 14, 45);
+            doc.text(`Mobile: ${escapeHtml(order.customerMobile)}`, 14, 52);
+
+            doc.autoTable({
+                startY: 60,
+                head: [['Item/Description', 'Qty', 'Amount']],
+                body: tableBody,
+                foot: [
+                    [{ content: 'Total:', colSpan: 2, styles: { halign: 'right', fontStyle: 'bold' } }, `Rs. ${totalCharges.toFixed(2)}`],
+                    [{ content: 'Paid:', colSpan: 2, styles: { halign: 'right', fontStyle: 'bold' } }, `Rs. ${received.toFixed(2)}`],
+                    [{ content: 'Balance Due:', colSpan: 2, styles: { halign: 'right', fontStyle: 'bold' } }, `Rs. ${balance.toFixed(2)}`],
+                ],
+                theme: 'striped',
+                headStyles: { fillColor: '#374151' }
+            });
+
+            doc.save(`Bill_${order.orderNumber}.pdf`);
+        }
+        window.openPaymentModal = openPaymentModal;
+        window.downloadClientBill = downloadClientBill;
+
+        // Event Listeners
+        document.getElementById('login-form').addEventListener('submit', handleLogin);
+        document.getElementById('appointment-form').addEventListener('submit', handleAppointmentSubmit);
+        document.getElementById('logout-btn').addEventListener('click', handleLogout);
+        document.getElementById('back-to-login').addEventListener('click', () => showView(loginView));
+        document.getElementById('payment-cancel-btn').addEventListener('click', () => document.getElementById('payment-modal').classList.add('hidden'));
+        document.getElementById('payment-form').addEventListener('submit', handlePaymentSubmit);
+
+        document.getElementById('tab-orders').addEventListener('click', () => {
+          document.getElementById('orders-content').classList.remove('hidden');
+          document.getElementById('chat-content').classList.add('hidden');
+          document.getElementById('tab-orders').classList.add('active');
+          document.getElementById('tab-chat').classList.remove('active');
+        });
+        document.getElementById('tab-chat').addEventListener('click', () => {
+          document.getElementById('chat-content').classList.remove('hidden');
+          document.getElementById('orders-content').classList.add('hidden');
+          document.getElementById('tab-chat').classList.add('active');
+          document.getElementById('tab-orders').classList.remove('active');
+        });
+        document.getElementById('send-chat-btn').addEventListener('click', handleSendMessage);
+        document.getElementById('chat-input').addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') { e.preventDefault(); handleSendMessage(); }
+        });
+
+        // Initial Load
+        document.addEventListener('DOMContentLoaded', async () => {
+            initializeFirebase();
+            const loggedInCustomerJSON = sessionStorage.getItem('loggedInCustomer');
+            if (loggedInCustomerJSON && db) {
+                currentCustomer = JSON.parse(loggedInCustomerJSON);
+                try {
+                    const ordersSnapshot = await db.ref('orders').orderByChild('customerMobile').equalTo(currentCustomer.mobile).once('value');
+                    const ordersData = ordersSnapshot.val() || {};
+                    customerOrders = Object.values(ordersData);
+                    
+                    const settingsSnapshot = await db.ref('settings').once('value');
+                    settings = settingsSnapshot.val() || {};
+
+                    renderDashboard();
+                    showView(dashboardView);
+                } catch(err) {
+                    console.error("Failed to fetch data for logged in user", err);
+                    showView(loginView);
+                }
+            } else {
+                showView(loginView);
+            }
+        });
+    </script>
+
+<script src="./script.js"></script></body></html>
